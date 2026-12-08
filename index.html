@@ -1,12 +1,3 @@
-<!doctype html>
-<html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#995513"><link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<style>body{margin:0}</style>
-<script src="config.js"></script>
-<script src="gs.js"></script></head><body>
 <title>Registre des canards gras</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -241,6 +232,7 @@ pre.copy{white-space:pre-wrap;font-family:var(--body);font-size:.9rem;background
       <button type="button" data-t="depart" aria-pressed="false">PAG → gavage</button>
       <button type="button" data-t="abattoir" aria-pressed="false">Départ abattoir</button>
       <button type="button" data-t="maigre" aria-pressed="false">Départ maigre</button>
+      <button type="button" data-t="particulier" aria-pressed="false">PAG → particulier</button>
       <button type="button" data-t="traitement" aria-pressed="false">Traitement</button>
     </div>
     <div id="mvHost"></div>
@@ -1118,7 +1110,7 @@ function renderMvForm() {
   const mv = state.mv, t = mv.type, C = lastC || compute();
   mvDirty = false;
   document.querySelectorAll("#mvType button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === t)));
-  const filt = { mort: () => true, traitement: () => true, transfert: b => b.st === "pous", depart: b => b.st === "pag", abattoir: b => b.st === "gav", maigre: b => b.st === "pag" }[t];
+  const filt = { mort: () => true, traitement: () => true, transfert: b => b.st === "pous", depart: b => b.st === "pag", abattoir: b => b.st === "gav", maigre: b => b.st === "pag", particulier: b => b.st === "pag" }[t];
   if (mv.de && !filt(bat(mv.de))) mv.de = null;
   const msg = el("div", { class: "status err" }), pv = el("div", { class: "preview", hidden: true });
   const deSeg = el("div", { class: "seg-groups" });
@@ -1128,7 +1120,7 @@ function renderMvForm() {
   const lotSel = el("select", { id: "mvLot", onchange: e => { mv.lot = e.target.value; update(); } },
     !here.length ? el("option", { value: "" }, mv.de ? "Aucun lot dans ce bâtiment" : "Choisissez d'abord le bâtiment") : null,
     here.map(h => el("option", { value: h.lot.id, selected: h.lot.id === mv.lot }, `Lot ${h.lot.numero} · ${h.n != null ? plural(h.n, "canard") : "nombre à compléter"} · J${h.lot.age}`)));
-  const deLbl = { mort: "Bâtiment", traitement: "Bâtiment", transfert: "Depuis la poussinière", depart: "Depuis le PAG", abattoir: "Depuis la salle de gavage", maigre: "Depuis le PAG" }[t];
+  const deLbl = { mort: "Bâtiment", traitement: "Bâtiment", transfert: "Depuis la poussinière", depart: "Depuis le PAG", abattoir: "Depuis la salle de gavage", maigre: "Depuis le PAG", particulier: "Depuis le PAG" }[t];
   const parts = [el("div", { class: "field" }, el("span", {}, deLbl), deSeg), el("label", { class: "field" }, el("span", {}, "Lot"), lotSel)];
 
   let toutChk = null, versSeg = null, destSeg = null, autreIn = null, finChk = null, finInfo = null, abIn = null, abField = null, abTouched = false, dateTouched = false, nbTouched = false;
@@ -1159,6 +1151,12 @@ function renderMvForm() {
     quiIn = el("input", { id: "mvQui", value: last, list: "dl-ab", autocomplete: "off", placeholder: "Nom de l'abattoir" });
     parts.push(el("label", { class: "field" }, el("span", {}, "Abattoir"), quiIn, el("datalist", { id: "dl-ab" }, abs.map(a => el("option", { value: a })))));
   }
+  if (t === "particulier") {
+    const qs = [...new Set(state.mvts.filter(m => m.type === "sortie" && m.dest === "Particulier").map(m => m.qui).filter(Boolean))];
+    quiIn = el("input", { id: "mvQui", list: "dl-part", autocomplete: "off", placeholder: "Nom de l'acheteur (facultatif)" });
+    parts.push(el("label", { class: "field" }, el("span", {}, "Acheteur ", el("small", {}, "(facultatif)")), quiIn, el("datalist", { id: "dl-part" }, qs.map(a => el("option", { value: a }))),
+      el("small", {}, "Canards prêts à gaver vendus à un particulier : ils sortent du lot mais ne vont pas sur les fiches ICA.")));
+  }
   let prodIn = null, doseIn = null;
   if (t === "traitement") {
     const prods = [...new Set(state.mvts.filter(m => m.type === "traitement").map(m => m.produit).filter(Boolean))];
@@ -1167,15 +1165,15 @@ function renderMvForm() {
     parts.push(el("label", { class: "field" }, el("span", {}, "Produit"), prodIn, el("datalist", { id: "dl-prod" }, prods.map(p => el("option", { value: p })))),
       el("label", { class: "field" }, el("span", {}, "Dose ", el("small", {}, "(facultatif)")), doseIn));
   }
-  const nbIn = el("input", { id: "mvNb", type: "number", min: "1", inputmode: "numeric", placeholder: t === "mort" ? "ex. 3" : t === "maigre" ? "ex. 12" : "", value: t === "mort" ? "1" : "" });
-  if (t !== "mort" && t !== "maigre") {
+  const nbIn = el("input", { id: "mvNb", type: "number", min: "1", inputmode: "numeric", placeholder: t === "mort" ? "ex. 3" : t === "maigre" || t === "particulier" ? "ex. 12" : "", value: t === "mort" ? "1" : "" });
+  if (t !== "mort" && t !== "maigre" && t !== "particulier") {
     toutChk = el("input", { type: "checkbox", id: "mvTout", checked: t === "transfert" });
     parts.push(el("label", { class: "check" }, toutChk, t === "traitement" ? "Toute la bande traitée" : "Toute la bande (tout ce qui reste du lot dans ce bâtiment)"));
   }
   if (t === "transfert" || t === "depart" || t === "abattoir") {
     finChk = { checked: false };
   }
-  const nbField = el("label", { class: "field" }, el("span", {}, { mort: "Nombre de morts", transfert: "Nombre de canards transférés", depart: "Nombre de canards partis", abattoir: "Nombre de canards partis", maigre: "Nombre de canards maigres partis", traitement: "Nombre de canards traités" }[t]), nbIn);
+  const nbField = el("label", { class: "field" }, el("span", {}, { mort: "Nombre de morts", transfert: "Nombre de canards transférés", depart: "Nombre de canards partis", abattoir: "Nombre de canards partis", maigre: "Nombre de canards maigres partis", particulier: "Nombre de canards vendus", traitement: "Nombre de canards traités" }[t]), nbIn);
   const dateIn = el("input", { id: "mvDate", type: "date", value: today(), oninput: () => { dateTouched = true; if (abIn && !abTouched) abIn.value = abatSugg(dateIn.value)[0] || ""; } });
   nbIn.addEventListener("input", () => { nbTouched = true; update(); });
   parts.push(el("div", { class: "two" }, nbField, el("label", { class: "field" }, el("span", {}, t === "abattoir" || t === "maigre" ? "Date d'abattage" : "Date"), dateIn)));
@@ -1204,7 +1202,7 @@ function renderMvForm() {
   const noteIn = el("input", { id: "mvNote", autocomplete: "off", placeholder: t === "mort" ? "Chaleur, boiterie, écrasés…" : t === "traitement" ? "Motif, n° de lot du produit…" : "N° de bon, camion…" });
   parts.push(el("label", { class: "field" }, el("span", {}, t === "mort" ? "Cause " : "Remarque ", el("small", {}, "(facultatif)")), noteIn));
   parts.push(pv);
-  const submit = el("button", { class: "btn primary", type: "submit", style: finChk ? "flex:1" : null }, { mort: "Enregistrer les morts", transfert: "Valider", depart: "Valider", abattoir: "Valider", maigre: "Valider", traitement: "Enregistrer le traitement" }[t]);
+  const submit = el("button", { class: "btn primary", type: "submit", style: finChk ? "flex:1" : null }, { mort: "Enregistrer les morts", transfert: "Valider", depart: "Valider", abattoir: "Valider", maigre: "Valider", particulier: "Valider", traitement: "Enregistrer le traitement" }[t]);
   const finBtn = finChk ? el("button", { class: "btn", type: "button", id: "mvFinBtn", style: "flex:1", onclick: () => { finChk.checked = true; f.requestSubmit(submit); } }, "Valider et fin de lot") : null;
   if (finChk) finInfo = el("small", { class: "sub", hidden: true });
   parts.push(finChk ? el("div", { class: "btns" }, submit, finBtn) : submit, finInfo, msg);
@@ -1249,6 +1247,7 @@ function renderMvForm() {
       else { data.type = "sortie"; data.dest = mv.dest === "autre" ? autreIn.value.trim() : mv.dest; if (!data.dest) return msg.textContent = "Indiquez la destination."; }
     }
     if (t === "abattoir" || t === "maigre") { data.type = "sortie"; data.dest = "Abattoir"; data.qui = quiIn.value.trim(); }
+    if (t === "particulier") { data.type = "sortie"; data.dest = "Particulier"; data.qui = quiIn.value.trim(); }
     if (t === "traitement") { data.type = "traitement"; data.produit = prodIn.value.trim(); data.dose = doseIn.value.trim(); if (!data.produit) return msg.textContent = "Indiquez le produit."; }
     // Fin de lot dans un bâtiment : solde son compte (morts non déclarés, ou canards en plus) sans fermer le lot ailleurs.
     const fin = finReq, Lf = C.byId[mv.lot], dispo = Lf && Lf.known ? Math.max(0, Lf.rep[mv.de] || 0) : null;
@@ -1267,7 +1266,7 @@ function renderMvForm() {
     if (await saveDoc("mouvements", null, data, msg)) {
       if (apres) await saveDoc("mouvements", null, apres, msg);
       const L = (lastC || compute()).byId[mv.lot];
-      toast({ mort: "Mortalité enregistrée", transfert: `Lot ${L?.numero} transféré`, depart: `Départ du lot ${L?.numero} enregistré`, abattoir: "Départ abattoir enregistré", maigre: "Départ maigre enregistré", traitement: "Traitement enregistré" }[t]);
+      toast({ mort: "Mortalité enregistrée", transfert: `Lot ${L?.numero} transféré`, depart: `Départ du lot ${L?.numero} enregistré`, abattoir: "Départ abattoir enregistré", maigre: "Départ maigre enregistré", particulier: `Vente de ${n} canards à un particulier enregistrée`, traitement: "Traitement enregistré" }[t]);
       mvDirty = false; if (t === "transfert") mv.vers = null; renderMvForm();
       // Une sortie vers l'abattoir ouvre la fiche ICA de la semaine pour ce lot.
       if (data.type === "sortie" && data.dest === "Abattoir") {
